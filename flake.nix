@@ -27,7 +27,9 @@
   outputs = { self, nixpkgs, dsh }:
     let
       lib = nixpkgs.lib;
-      systems = [ "x86_64-linux" "aarch64-linux" "x86_64-darwin" "aarch64-darwin" ];
+      systems = lib.intersectLists lib.systems.flakeExposed [
+        "x86_64-linux" "aarch64-linux" "x86_64-darwin" "aarch64-darwin"
+      ];
       forAllSystems = f: lib.genAttrs systems (system: f system);
 
       plugins = import ./lib/plugins.nix { inherit lib; };
