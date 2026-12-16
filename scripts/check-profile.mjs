@@ -1,8 +1,7 @@
 #!/usr/bin/env node
 /**
- * Build-time profile check: boot a composed profile with dsh's own boot()
- * and dispose immediately. The startup audit throws for inactive required
- * plugins and warns for other inactive plugins. Treat both as failures.
+ * Boot a composed profile and reject inactive plugins, including warnings.
+ * Wait for a headless task to finish before disposing the profile.
  *
  * Usage: check-profile.mjs <dsh-install> <profile-name> <dsh-home> [args...]
  *   <dsh-install>  the packaged dsh store path (its apps/cli/package.json
@@ -79,21 +78,29 @@ const profileContext = {
 }
 const patches = readProfilePatches(NAME, profileContext, profile)
 
+const { promise: exited, resolve: exit } = Promise.withResolvers()
 const ctx = await boot(NAME, rootConfig, patches, async (hostCtx) => {
   hostCtx.provide('profileContext', profileContext)
   hostCtx.provide(DSH_LAUNCH_ENVIRONMENT_KEY, loadLayeredEnv(NAME))
   await hostCtx.plugin(PluginPackages, { resolution })
-  provideCmdline(hostCtx, { args, exit: () => {}, ready: appReady.service })
+  provideCmdline(hostCtx, { args, exit, ready: appReady.service })
 })
-if (ctx.fiber.state === 2 && ctx.get('loader') !== undefined) {
+try {
+  if (hasInactiveEntries) throw new Error('Profile has inactive plugins')
+  if (ctx.fiber.state !== 2 || ctx.get('loader') === undefined) {
+    throw new Error('Profile did not finish starting')
+  }
   appReady.commit()
-}
-await ctx.fiber.dispose()
-if (hasInactiveEntries) {
-  process.exit(1)
+
+  // The headless runner creates its agent asynchronously after boot.
+  // Disposing the tree first would unregister the agent factory.
+  if (ctx.get('headlessStartup') !== undefined) {
+    const status = await exited
+    if (status !== 0) {
+      throw new Error(`Headless task exited with status ${status}`)
+    }
+  }
+} finally {
+  await ctx.fiber.dispose()
 }
 console.log('CHECK-OK')
-// A one-shot surface (headless) may have scheduled a fire-and-forget run
-// that outlives the tree; the check is about boot, so exit deterministically
-// once boot settled and the tree disposed.
-process.exit(0)

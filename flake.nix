@@ -197,11 +197,27 @@
             mkdir -p "$home/profiles"
             cp -a ${self.packages.${system}.headless} "$home/profiles/headless"
             chmod -R u+w "$home/profiles/headless"
-            ${pkgs.nodejs}/bin/node --expose-internals \
-              ${./scripts/check-profile.mjs} \
-              ${dshPackage} headless "$home" "check" \
-              > "$TMPDIR/check.log" 2>&1
-            grep -q 'CHECK-OK' "$TMPDIR/check.log"
+            cp ${./tests/headless.patch.yml} "$home/cordis.patch.yml"
+            cp ${./tests/headless-model.mjs} "$home/headless-model.mjs"
+
+            check_headless() {
+              timeout 30s ${pkgs.nodejs}/bin/node --expose-internals \
+                ${./scripts/check-profile.mjs} \
+                ${dshPackage} headless "$home" "$@"
+            }
+            check_headless check > "$TMPDIR/check.log"
+            grep -Fxq 'headless task complete' "$TMPDIR/check.log"
+            grep -Fxq 'CHECK-OK' "$TMPDIR/check.log"
+
+            failure_log="$TMPDIR/failed.log"
+            status=0
+            check_headless --session-id missing check \
+              > "$failure_log" 2>&1 || status=$?
+            if [ "$status" -ne 1 ] || grep -Fxq 'CHECK-OK' "$failure_log"; then
+              cat "$failure_log" >&2
+              exit 1
+            fi
+            grep -q 'session "missing" does not exist' "$failure_log"
             touch "$out"
           '';
 

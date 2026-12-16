@@ -30,10 +30,10 @@ declaration — `dsh plugin`'s install/resolve/reconcile is replaced wholesale,
 so removal is declarative and resolution failures surface at `nix build`.
 
 The **build-time boot checks** run dsh's own `boot()` in the Nix sandbox
-for the web and headless profiles. `scripts/check-profile.mjs` fails on
-startup errors and on warnings about inactive plugins, then disposes the
-profile. `checks.profile-boot-web-nobase` verifies that the check catches
-a web profile missing its base bundle.
+for the web and headless profiles. They reject startup errors and warnings
+about inactive plugins. The headless check runs a task with a local mock
+model, verifies its reply, and checks that a missing session causes a
+failure. The web check also covers a profile missing its base bundle.
 
 ## Usage
 

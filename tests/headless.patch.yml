@@ -1,0 +1,8 @@
+- id: agent-default-model
+  config:
+    provider: dsh-nix-test
+    model: check
+
+- insert:
+    - id: headless-check-model
+      name: ./headless-model.mjs
