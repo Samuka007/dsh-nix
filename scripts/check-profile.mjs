@@ -1,11 +1,7 @@
 #!/usr/bin/env node
 /**
- * Build-time profile check: boot a composed profile with dsh's own boot()
- * and dispose immediately.  boot() runs assertEntriesActivated internally
- * (app-boot/src/index.ts:784), so a non-zero exit means the tree failed to
- * settle or an enabled entry stayed PENDING/FAILED — the exact runtime
- * fail-loud, surfaced at `nix build` time.  No app lifecycle runs: the
- * check disposes the tree as soon as boot returns.
+ * Boot a composed profile and reject inactive plugins, including warnings.
+ * Wait for a headless task to finish before disposing the profile.
  *
  * Usage: check-profile.mjs <dsh-install> <profile-name> <dsh-home> [args...]
  *   <dsh-install>  the packaged dsh store path (its apps/cli/package.json
@@ -28,26 +24,83 @@ const installAnchor = join(install, 'apps/cli/package.json')
 process.env.DSH_HOME = home
 const lib = (pkg) => pathToFileURL(join(install, pkg, 'lib/index.js')).href
 
-const { boot, healProfilesModuleFallback, loadLayeredEnv, loadProfile } =
+const { boot, createRuntimeResolution, loadLayeredEnv, loadProfile, PluginPackages, readProfilePatches } =
   await import(lib('packages/boot/app-boot'))
 const { provideCmdline } = await import(lib('packages/boot/cmdline'))
 const { DSH_LAUNCH_ENVIRONMENT_KEY } =
   await import(lib('packages/util/launch-environment'))
 
-healProfilesModuleFallback(installAnchor, home)
+function createAppReady() {
+  let ready = false
+  const listeners = new Set()
+  return {
+    service: {
+      onReady(listener) {
+        if (ready) {
+          listener()
+          return () => {}
+        }
+        listeners.add(listener)
+        return () => { listeners.delete(listener) }
+      },
+    },
+    commit() {
+      ready = true
+      for (const listener of listeners) listener()
+      listeners.clear()
+    },
+  }
+}
+
+let hasInactiveEntries = false
+const originalStderrWrite = process.stderr.write
+process.stderr.write = function (chunk, ...rest) {
+  if (typeof chunk === 'string' && chunk.includes('did not activate')) {
+    hasInactiveEntries = true
+  }
+  return originalStderrWrite.call(process.stderr, chunk, ...rest)
+}
+
+const appReady = createAppReady()
 const profile = loadProfile(NAME, name, installAnchor, home)
 const rootConfig = join(profile.dir, 'cordis.yml')
-const patches = [
-  ...profile.layers.flatMap((layer) => layer.patches),
-  ...profile.patches,
-]
-const ctx = await boot(NAME, rootConfig, patches, (hostCtx) => {
+const resolution = await createRuntimeResolution({ installAnchor, profile, home })
+const profileContext = {
+  name,
+  dir: profile.dir,
+  patchPath: profile.patchPath,
+  installAnchor,
+  startedBundles: profile.layers.map((layer) => layer.packageName),
+  cwd: process.cwd(),
+  home,
+  overlayPaths: [],
+  telemetryDisabledEnv: process.env.DSH_TELEMETRY_DISABLED,
+}
+const patches = readProfilePatches(NAME, profileContext, profile)
+
+const { promise: exited, resolve: exit } = Promise.withResolvers()
+const ctx = await boot(NAME, rootConfig, patches, async (hostCtx) => {
+  hostCtx.provide('profileContext', profileContext)
   hostCtx.provide(DSH_LAUNCH_ENVIRONMENT_KEY, loadLayeredEnv(NAME))
-  provideCmdline(hostCtx, { args, exit: () => {} })
+  await hostCtx.plugin(PluginPackages, { resolution })
+  provideCmdline(hostCtx, { args, exit, ready: appReady.service })
 })
-await ctx.fiber.dispose()
+try {
+  if (hasInactiveEntries) throw new Error('Profile has inactive plugins')
+  if (ctx.fiber.state !== 2 || ctx.get('loader') === undefined) {
+    throw new Error('Profile did not finish starting')
+  }
+  appReady.commit()
+
+  // The headless runner creates its agent asynchronously after boot.
+  // Disposing the tree first would unregister the agent factory.
+  if (ctx.get('headlessStartup') !== undefined) {
+    const status = await exited
+    if (status !== 0) {
+      throw new Error(`Headless task exited with status ${status}`)
+    }
+  }
+} finally {
+  await ctx.fiber.dispose()
+}
 console.log('CHECK-OK')
-// A one-shot surface (headless) may have scheduled a fire-and-forget run
-// that outlives the tree; the check is about boot, so exit deterministically
-// once boot settled and the tree disposed.
-process.exit(0)

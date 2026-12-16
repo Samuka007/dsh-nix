@@ -69,8 +69,10 @@ let
         (lib.imap0 (index: spec:
           if lib.hasPrefix "file:/nix/store/" spec then
             let source = builtins.path { path = lib.removePrefix "file:" spec; };
-            in ''mkdir -p /build/spec-inputs
-            cp -rL ${lib.escapeShellArg (toString source)} ${lib.escapeShellArg "/build/spec-inputs/${toString index}"}''
+            in ''
+              mkdir -p /build/spec-inputs
+              cp -rL ${lib.escapeShellArg (toString source)} ${lib.escapeShellArg "/build/spec-inputs/${toString index}"}
+            ''
           else
             "") specs);
     in
@@ -80,7 +82,7 @@ let
       # An empty hash is the discovery mode: fakeHash lets evaluation proceed
       # and Nix reports the actual recursive hash at build time.
       outputHash = if hash == "" then lib.fakeHash else hash;
-      nativeBuildInputs = [ pkgs.nodejs pkgs.pnpm ];
+      nativeBuildInputs = [ pkgs.nodejs pkgs.pnpm_11 ];
       impureEnvVars = pkgs.lib.fetchers.proxyImpureEnvVars ++ [ "NIX_NPM_REGISTRY" ];
       buildCommand = ''
         export HOME=/build/home

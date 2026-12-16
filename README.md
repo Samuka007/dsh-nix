@@ -2,8 +2,9 @@
 
 Nix-native packaging for [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (`dsh`):
 
-1. **`pkgs.dsh`** — the CLI as a reproducible Nix package (pnpm monorepo build,
-   upstream pinned at `47f9438`).
+1. **`pkgs.dsh`** — a reproducible Nix build of the CLI, pinned to
+   [v0.3.0-rc.3](https://github.com/deepseek-ai/deepseek-harness/releases/tag/dsh-v0.3.0-rc.3)
+   (`181d685`).
 2. **Profile packager** — compose DSH profiles from three kinds of plugins in
    one ordered list, with build-time resolution instead of `dsh plugin`'s
    activation-time pnpm reconcile.
@@ -13,7 +14,9 @@ Nix-native packaging for [DeepSeek Harness](https://github.com/deepseek-ai/deeps
 
 ## Plugin model
 
-A profile's `plugins` list accepts three kinds, mixed in any order:
+Each profile needs a nonempty name. Home Manager uses the attribute name
+under `programs.dsh.profiles`. The `plugins` list accepts three kinds of
+entries in any order.
 
 | Kind | Example | Resolution |
 |---|---|---|
@@ -26,15 +29,11 @@ build-time reconcile that reads each resolved package's `dsh.bundle.patch`
 declaration — `dsh plugin`'s install/resolve/reconcile is replaced wholesale,
 so removal is declarative and resolution failures surface at `nix build`.
 
-In-box profiles get a **build-time boot check**: `checks.profile-boot-web`
-and `checks.profile-boot-headless` boot the composed profile with dsh's own
-`boot()` (which runs `assertEntriesActivated`) inside the Nix sandbox and
-dispose immediately. A profile that would fail at runtime — missing
-services, failed activation — fails `nix build` instead. The check is the
-real dsh fail-loud, not a reimplementation: `scripts/check-profile.mjs`
-loads the profile exactly as `dsh --profile` would and lets dsh's own
-audit decide. `checks.profile-boot-web-nobase` proves the check catches a
-web-app-without-base composition (8 pending entries).
+The **build-time boot checks** run dsh's own `boot()` in the Nix sandbox
+for the web and headless profiles. They reject startup errors and warnings
+about inactive plugins. The headless check runs a task with a local mock
+model, verifies its reply, and checks that a missing session causes a
+failure. The web check also covers a profile missing its base bundle.
 
 ## Usage
 
@@ -100,9 +99,7 @@ nix build .#packages.x86_64-linux.tui-spec   # example: spec-resolved profile
 nix eval .#profiles.tui-spec --json          # the declaration
 ```
 
-The package also ships `dsh-acp-demo`, the ACP automation server app
-(JSON-RPC over stdio; supply a leaf `cordis.yml` via `--config`, e.g. the
-upstream `examples/acp-agent/cordis.yml`).
+Run `dsh acp` to serve Agent Client Protocol clients over stdio.
 
 ## Verification
 
@@ -119,11 +116,12 @@ in the web UI so `~/.dsh/.credentials.yaml` is populated).
 ## Notes
 
 - The Home Manager module's default `package` builds `pkgs/dsh.nix` against
-  your nixpkgs, which must provide `fetchPnpmDeps` and `pnpmConfigHook`.
+  your nixpkgs, which must provide `fetchPnpmDeps`, `pnpmConfigHook`,
+  `pnpm_11`, and Node.js `^24.22.3 || >=26.13.1`.
 - Spec-string plugins change their resolved content only when their
   `specsHash` is updated — deliberate lockfile-style ceremony.
-- Upstream `dsh` ships no TUI surface (only `web` and `headless` profiles);
-  a third-party TUI bundle would slot in as one plugin entry.
+- Upstream `dsh` ships no TUI surface. A third-party TUI bundle would slot
+  in as one plugin entry.
 
 ## License
 

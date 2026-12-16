@@ -20,14 +20,16 @@
 
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
   inputs.dsh = {
-    url = "github:deepseek-ai/deepseek-harness/47f943859bef60e4160492346772ded9b24f765a";
+    url = "github:deepseek-ai/deepseek-harness/181d6850adc0aee018af2e4d66def7f42f23e3be";
     flake = false;
   };
 
   outputs = { self, nixpkgs, dsh }:
     let
       lib = nixpkgs.lib;
-      systems = [ "x86_64-linux" "aarch64-linux" "x86_64-darwin" "aarch64-darwin" ];
+      systems = lib.intersectLists lib.systems.flakeExposed [
+        "x86_64-linux" "aarch64-linux" "x86_64-darwin" "aarch64-darwin"
+      ];
       forAllSystems = f: lib.genAttrs systems (system: f system);
 
       plugins = import ./lib/plugins.nix { inherit lib; };
@@ -106,10 +108,32 @@
       checks = forAllSystems (system:
         let
           pkgs = nixpkgs.legacyPackages.${system};
+          dshPackage = self.packages.${system}.dsh;
           tuiArtifact = self.packages.${system}.tui;
           tuiSpecArtifact = self.packages.${system}.tui-spec;
           expectedLayers = builtins.toJSON [ "@dsh-nix/tui-core" ];
         in {
+          cli = pkgs.runCommand "dsh-cli-check" { } ''
+            export HOME="$TMPDIR/home"
+            mkdir -p "$HOME"
+            test "$(${dshPackage}/bin/dsh --version)" = "${dshPackage.version}"
+            ${dshPackage}/bin/dsh acp --help > acp-help
+            grep -q 'dsh --profile acp' acp-help
+            touch "$out"
+          '';
+
+          profile-name =
+            let
+              profile = name: profilesLib.mkProfileBundle {
+                inherit name;
+                plugins = [ ];
+              };
+            in
+            assert !(builtins.tryEval (profile "")).success;
+            assert !(builtins.tryEval (profile null)).success;
+            assert (profile "test").name == "test";
+            pkgs.runCommand "dsh-profile-name-check" { } ''touch "$out"'';
+
           profile-tui = pkgs.runCommand "dsh-profile-tui-check" {
             nativeBuildInputs = [ pkgs.jq ];
           } ''
@@ -149,10 +173,8 @@
             touch "$out"
           '';
 
-          # Build-time fail-loud: boot each in-box profile with dsh's own
-          # boot() (which runs assertEntriesActivated) and dispose.  A
-          # profile that would fail at runtime — missing services, failed
-          # activation — fails `nix build` here instead.
+          # Boot each in-box profile and fail on inactive plugins, including
+          # those that dsh's startup audit only warns about.
           profile-boot-web = pkgs.runCommand "dsh-profile-boot-web-check" {
             nativeBuildInputs = [ pkgs.nodejs ];
           } ''
@@ -162,7 +184,7 @@
             chmod -R u+w "$home/profiles/web"
             ${pkgs.nodejs}/bin/node --expose-internals \
               ${./scripts/check-profile.mjs} \
-              ${self.packages.${system}.dsh} web "$home" --port 0 \
+              ${dshPackage} web "$home" --port 0 \
               > "$TMPDIR/check.log" 2>&1
             grep -q 'CHECK-OK' "$TMPDIR/check.log"
             touch "$out"
@@ -175,11 +197,27 @@
             mkdir -p "$home/profiles"
             cp -a ${self.packages.${system}.headless} "$home/profiles/headless"
             chmod -R u+w "$home/profiles/headless"
-            ${pkgs.nodejs}/bin/node --expose-internals \
-              ${./scripts/check-profile.mjs} \
-              ${self.packages.${system}.dsh} headless "$home" "check" \
-              > "$TMPDIR/check.log" 2>&1
-            grep -q 'CHECK-OK' "$TMPDIR/check.log"
+            cp ${./tests/headless.patch.yml} "$home/cordis.patch.yml"
+            cp ${./tests/headless-model.mjs} "$home/headless-model.mjs"
+
+            check_headless() {
+              timeout 30s ${pkgs.nodejs}/bin/node --expose-internals \
+                ${./scripts/check-profile.mjs} \
+                ${dshPackage} headless "$home" "$@"
+            }
+            check_headless check > "$TMPDIR/check.log"
+            grep -Fxq 'headless task complete' "$TMPDIR/check.log"
+            grep -Fxq 'CHECK-OK' "$TMPDIR/check.log"
+
+            failure_log="$TMPDIR/failed.log"
+            status=0
+            check_headless --session-id missing check \
+              > "$failure_log" 2>&1 || status=$?
+            if [ "$status" -ne 1 ] || grep -Fxq 'CHECK-OK' "$failure_log"; then
+              cat "$failure_log" >&2
+              exit 1
+            fi
+            grep -q 'session "missing" does not exist' "$failure_log"
             touch "$out"
           '';
 
@@ -198,7 +236,7 @@
             mv "$TMPDIR/package.json" "$home/profiles/web-nobase/package.json"
             if ${pkgs.nodejs}/bin/node --expose-internals \
               ${./scripts/check-profile.mjs} \
-              ${self.packages.${system}.dsh} web-nobase "$home" --port 0 \
+              ${dshPackage} web-nobase "$home" --port 0 \
               > "$TMPDIR/check.log" 2>&1; then
               echo "profile-boot-web-nobase: expected fail-loud, got success" >&2
               exit 1
@@ -212,7 +250,7 @@
         let pkgs = nixpkgs.legacyPackages.${system};
         in {
           default = pkgs.mkShell {
-            packages = with pkgs; [ nodejs_22 pnpm yq-go ];
+            packages = with pkgs; [ nodejs pnpm_11 yq-go ];
           };
         });
     };
