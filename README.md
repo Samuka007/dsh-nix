@@ -119,7 +119,8 @@ in the web UI so `~/.dsh/.credentials.yaml` is populated).
 ## Notes
 
 - The Home Manager module's default `package` builds `pkgs/dsh.nix` against
-  your nixpkgs, which must provide `fetchPnpmDeps` and `pnpmConfigHook`.
+  your nixpkgs, which must provide `fetchPnpmDeps`, `pnpmConfigHook`,
+  and `pnpm_11`.
 - Spec-string plugins change their resolved content only when their
   `specsHash` is updated — deliberate lockfile-style ceremony.
 - Upstream `dsh` ships no TUI surface (only `web` and `headless` profiles);

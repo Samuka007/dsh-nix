@@ -214,7 +214,7 @@
         let pkgs = nixpkgs.legacyPackages.${system};
         in {
           default = pkgs.mkShell {
-            packages = with pkgs; [ nodejs_22 pnpm yq-go ];
+            packages = with pkgs; [ nodejs pnpm_11 yq-go ];
           };
         });
     };

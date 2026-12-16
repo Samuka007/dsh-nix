@@ -8,7 +8,7 @@
 { lib
 , stdenv
 , nodejs
-, pnpm
+, pnpm_11
 , pnpmConfigHook
 , fetchPnpmDeps
 , makeBinaryWrapper
@@ -19,9 +19,10 @@
 
 let
   version = "0.1.0-rc.5";
+  pnpm = pnpm_11;
   pnpmDeps = fetchPnpmDeps {
     pname = "deepseek-harness";
-    inherit version src;
+    inherit version src pnpm;
     fetcherVersion = 4;
     hash = "sha256-aySHq0ywTMM5q7YuGHZrV3yQE3bwppgGfWH3wRnHCXk=";
   };
