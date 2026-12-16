@@ -108,10 +108,18 @@
       checks = forAllSystems (system:
         let
           pkgs = nixpkgs.legacyPackages.${system};
+          dshPackage = self.packages.${system}.dsh;
           tuiArtifact = self.packages.${system}.tui;
           tuiSpecArtifact = self.packages.${system}.tui-spec;
           expectedLayers = builtins.toJSON [ "@dsh-nix/tui-core" ];
         in {
+          cli = pkgs.runCommand "dsh-cli-check" { } ''
+            export HOME="$TMPDIR/home"
+            mkdir -p "$HOME"
+            test "$(${dshPackage}/bin/dsh --version)" = "${dshPackage.version}"
+            touch "$out"
+          '';
+
           profile-tui = pkgs.runCommand "dsh-profile-tui-check" {
             nativeBuildInputs = [ pkgs.jq ];
           } ''
@@ -162,7 +170,7 @@
             chmod -R u+w "$home/profiles/web"
             ${pkgs.nodejs}/bin/node --expose-internals \
               ${./scripts/check-profile.mjs} \
-              ${self.packages.${system}.dsh} web "$home" --port 0 \
+              ${dshPackage} web "$home" --port 0 \
               > "$TMPDIR/check.log" 2>&1
             grep -q 'CHECK-OK' "$TMPDIR/check.log"
             touch "$out"
@@ -177,7 +185,7 @@
             chmod -R u+w "$home/profiles/headless"
             ${pkgs.nodejs}/bin/node --expose-internals \
               ${./scripts/check-profile.mjs} \
-              ${self.packages.${system}.dsh} headless "$home" "check" \
+              ${dshPackage} headless "$home" "check" \
               > "$TMPDIR/check.log" 2>&1
             grep -q 'CHECK-OK' "$TMPDIR/check.log"
             touch "$out"
@@ -198,7 +206,7 @@
             mv "$TMPDIR/package.json" "$home/profiles/web-nobase/package.json"
             if ${pkgs.nodejs}/bin/node --expose-internals \
               ${./scripts/check-profile.mjs} \
-              ${self.packages.${system}.dsh} web-nobase "$home" --port 0 \
+              ${dshPackage} web-nobase "$home" --port 0 \
               > "$TMPDIR/check.log" 2>&1; then
               echo "profile-boot-web-nobase: expected fail-loud, got success" >&2
               exit 1
