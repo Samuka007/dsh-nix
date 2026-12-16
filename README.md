@@ -2,8 +2,9 @@
 
 Nix-native packaging for [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (`dsh`):
 
-1. **`pkgs.dsh`** — the CLI as a reproducible Nix package (pnpm monorepo build,
-   upstream pinned at `47f9438`).
+1. **`pkgs.dsh`** — a reproducible Nix build of the CLI, pinned to
+   [v0.3.0-rc.3](https://github.com/deepseek-ai/deepseek-harness/releases/tag/dsh-v0.3.0-rc.3)
+   (`181d685`).
 2. **Profile packager** — compose DSH profiles from three kinds of plugins in
    one ordered list, with build-time resolution instead of `dsh plugin`'s
    activation-time pnpm reconcile.
@@ -96,9 +97,7 @@ nix build .#packages.x86_64-linux.tui-spec   # example: spec-resolved profile
 nix eval .#profiles.tui-spec --json          # the declaration
 ```
 
-The package also ships `dsh-acp-demo`, the ACP automation server app
-(JSON-RPC over stdio; supply a leaf `cordis.yml` via `--config`, e.g. the
-upstream `examples/acp-agent/cordis.yml`).
+Run `dsh acp` to serve Agent Client Protocol clients over stdio.
 
 ## Verification
 
@@ -116,11 +115,11 @@ in the web UI so `~/.dsh/.credentials.yaml` is populated).
 
 - The Home Manager module's default `package` builds `pkgs/dsh.nix` against
   your nixpkgs, which must provide `fetchPnpmDeps`, `pnpmConfigHook`,
-  and `pnpm_11`.
+  `pnpm_11`, and Node.js `^24.22.3 || >=26.13.1`.
 - Spec-string plugins change their resolved content only when their
   `specsHash` is updated — deliberate lockfile-style ceremony.
-- Upstream `dsh` ships no TUI surface (only `web` and `headless` profiles);
-  a third-party TUI bundle would slot in as one plugin entry.
+- Upstream `dsh` ships no TUI surface. A third-party TUI bundle would slot
+  in as one plugin entry.
 
 ## License
 

@@ -5,5 +5,5 @@ profilesLib.mkProfileBundle {
   plugins = [
     ("file:" + toString ./../plugins/tui-core)
   ];
-  specsHash = "sha256-3CHip5m4kEpUeS8vsbkhGHjsfAaIS/04dolm71lG/EU=";
+  specsHash = "sha256-N9i7+/eBeOcUf3VuXBS+/J9f5vQO0UWa/BgBnVFfArQ=";
 }

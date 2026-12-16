@@ -18,7 +18,7 @@
 }:
 
 let
-  version = "0.1.0-rc.5";
+  version = "0.3.0-rc.3";
   pnpm = pnpm_11;
   pnpmDeps = fetchPnpmDeps {
     pname = "deepseek-harness";
@@ -28,7 +28,7 @@ let
       "--fetch-timeout=600000"
       "--fetch-retries=10"
     ];
-    hash = "sha256-aySHq0ywTMM5q7YuGHZrV3yQE3bwppgGfWH3wRnHCXk=";
+    hash = "sha256-oevol6kvPwPsUuzVAzCaDhCf92OFB+hgJVa/0a/0GBg=";
   };
 in
 stdenv.mkDerivation {
@@ -60,6 +60,8 @@ stdenv.mkDerivation {
     # `require(moduleId)` first to load internal modules directly.
     sed -i 's|function requireBuiltin(moduleId) {|function requireBuiltin(moduleId) { try { return require(moduleId); } catch {}|' \
       node_modules/.pnpm/node-addon-require-builtin@*/node_modules/node-addon-require-builtin/lib/index.js
+    # Avoid spawning git inside the sandboxed build to query the HEAD commit.
+    export DSH_CLIENT_COMMIT_HASH="181d685"
     pnpm run build
     runHook postBuild
   '';
@@ -78,12 +80,6 @@ stdenv.mkDerivation {
     makeBinaryWrapper "${nodejs}/bin/node" "$out/bin/dsh" \
       --add-flag "--expose-internals" \
       --add-flag "$out/apps/cli/lib/bin.js"
-    # ACP automation server app: JSON-RPC stdio bin over the agent spine.
-    # Same HMR internals requirement as the CLI.
-    makeBinaryWrapper "${nodejs}/bin/node" "$out/bin/dsh-acp-demo" \
-      --add-flags "--expose-internals" \
-      --add-flags "$out/packages/examples/acp-demo/lib/bin.js" \
-      --append-flags ""
     runHook postInstall
   '';
 

@@ -20,7 +20,7 @@
 
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
   inputs.dsh = {
-    url = "github:deepseek-ai/deepseek-harness/47f943859bef60e4160492346772ded9b24f765a";
+    url = "github:deepseek-ai/deepseek-harness/181d6850adc0aee018af2e4d66def7f42f23e3be";
     flake = false;
   };
 
@@ -117,6 +117,8 @@
             export HOME="$TMPDIR/home"
             mkdir -p "$HOME"
             test "$(${dshPackage}/bin/dsh --version)" = "${dshPackage.version}"
+            ${dshPackage}/bin/dsh acp --help > acp-help
+            grep -q 'dsh --profile acp' acp-help
             touch "$out"
           '';
 
