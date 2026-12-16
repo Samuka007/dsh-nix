@@ -53,6 +53,13 @@ stdenv.mkDerivation {
       export npm_config_python=python3
       node-gyp rebuild
     )
+    # node-addon-require-builtin attempts to scan V8 memory dynamically to locate
+    # internal module getters, which fails on Nixpkgs-built Node.js binaries
+    # with `Unsupported/no-getter (x64 sysv getter is not a recognized this->field accessor)`.
+    # Since the CLI wrapper launches Node with `--expose-internals`, try standard
+    # `require(moduleId)` first to load internal modules directly.
+    sed -i 's|function requireBuiltin(moduleId) {|function requireBuiltin(moduleId) { try { return require(moduleId); } catch {}|' \
+      node_modules/.pnpm/node-addon-require-builtin@*/node_modules/node-addon-require-builtin/lib/index.js
     pnpm run build
     runHook postBuild
   '';
@@ -69,9 +76,8 @@ stdenv.mkDerivation {
       "$out/node_modules/.cache"
     mkdir -p "$out/bin"
     makeBinaryWrapper "${nodejs}/bin/node" "$out/bin/dsh" \
-      --add-flags "--expose-internals" \
-      --add-flags "$out/apps/cli/lib/bin.js" \
-      --append-flags ""
+      --add-flag "--expose-internals" \
+      --add-flag "$out/apps/cli/lib/bin.js"
     # ACP automation server app: JSON-RPC stdio bin over the agent spine.
     # Same HMR internals requirement as the CLI.
     makeBinaryWrapper "${nodejs}/bin/node" "$out/bin/dsh-acp-demo" \
