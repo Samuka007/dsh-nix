@@ -14,7 +14,9 @@ Nix-native packaging for [DeepSeek Harness](https://github.com/deepseek-ai/deeps
 
 ## Plugin model
 
-A profile's `plugins` list accepts three kinds, mixed in any order:
+Each profile needs a nonempty name. Home Manager uses the attribute name
+under `programs.dsh.profiles`. The `plugins` list accepts three kinds of
+entries in any order.
 
 | Kind | Example | Resolution |
 |---|---|---|

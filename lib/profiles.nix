@@ -18,17 +18,14 @@ let
       nixPlugins = map (entry: entry.plugin)
         (builtins.filter (entry: entry.kind == "nix") classified);
       packageNames = map (plugin: plugin.packageName) nixPlugins;
-      checkedName =
-        if name == null || name == "" then
-          throw "dsh profile bundle: name must not be empty"
-        else
-          name;
       uniquePackageNames =
         if builtins.length packageNames == builtins.length (lib.unique packageNames) then
           true
         else
           throw "dsh profile bundle: plugin packageNames must be unique";
     in
+    assert lib.assertMsg (name != null && name != "")
+      "dsh profile bundle: name must not be empty";
     assert uniquePackageNames;
     {
       inherit name userPatchesFile userPatches specsHash;

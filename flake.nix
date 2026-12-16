@@ -122,6 +122,18 @@
             touch "$out"
           '';
 
+          profile-name =
+            let
+              profile = name: profilesLib.mkProfileBundle {
+                inherit name;
+                plugins = [ ];
+              };
+            in
+            assert !(builtins.tryEval (profile "")).success;
+            assert !(builtins.tryEval (profile null)).success;
+            assert (profile "test").name == "test";
+            pkgs.runCommand "dsh-profile-name-check" { } ''touch "$out"'';
+
           profile-tui = pkgs.runCommand "dsh-profile-tui-check" {
             nativeBuildInputs = [ pkgs.jq ];
           } ''
