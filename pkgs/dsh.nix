@@ -24,6 +24,10 @@ let
     pname = "deepseek-harness";
     inherit version src pnpm;
     fetcherVersion = 4;
+    pnpmInstallFlags = [
+      "--fetch-timeout=600000"
+      "--fetch-retries=10"
+    ];
     hash = "sha256-aySHq0ywTMM5q7YuGHZrV3yQE3bwppgGfWH3wRnHCXk=";
   };
 in
