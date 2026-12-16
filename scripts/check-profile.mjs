@@ -1,11 +1,8 @@
 #!/usr/bin/env node
 /**
  * Build-time profile check: boot a composed profile with dsh's own boot()
- * and dispose immediately.  boot() runs assertEntriesActivated internally
- * (app-boot/src/index.ts:784), so a non-zero exit means the tree failed to
- * settle or an enabled entry stayed PENDING/FAILED — the exact runtime
- * fail-loud, surfaced at `nix build` time.  No app lifecycle runs: the
- * check disposes the tree as soon as boot returns.
+ * and dispose immediately. The startup audit throws for inactive required
+ * plugins and warns for other inactive plugins. Treat both as failures.
  *
  * Usage: check-profile.mjs <dsh-install> <profile-name> <dsh-home> [args...]
  *   <dsh-install>  the packaged dsh store path (its apps/cli/package.json
@@ -34,6 +31,38 @@ const { provideCmdline } = await import(lib('packages/boot/cmdline'))
 const { DSH_LAUNCH_ENVIRONMENT_KEY } =
   await import(lib('packages/util/launch-environment'))
 
+function createAppReady() {
+  let ready = false
+  const listeners = new Set()
+  return {
+    service: {
+      onReady(listener) {
+        if (ready) {
+          listener()
+          return () => {}
+        }
+        listeners.add(listener)
+        return () => { listeners.delete(listener) }
+      },
+    },
+    commit() {
+      ready = true
+      for (const listener of listeners) listener()
+      listeners.clear()
+    },
+  }
+}
+
+let hasInactiveEntries = false
+const originalStderrWrite = process.stderr.write
+process.stderr.write = function (chunk, ...rest) {
+  if (typeof chunk === 'string' && chunk.includes('did not activate')) {
+    hasInactiveEntries = true
+  }
+  return originalStderrWrite.call(process.stderr, chunk, ...rest)
+}
+
+const appReady = createAppReady()
 healProfilesModuleFallback(installAnchor, home)
 const profile = loadProfile(NAME, name, installAnchor, home)
 const rootConfig = join(profile.dir, 'cordis.yml')
@@ -43,9 +72,15 @@ const patches = [
 ]
 const ctx = await boot(NAME, rootConfig, patches, (hostCtx) => {
   hostCtx.provide(DSH_LAUNCH_ENVIRONMENT_KEY, loadLayeredEnv(NAME))
-  provideCmdline(hostCtx, { args, exit: () => {} })
+  provideCmdline(hostCtx, { args, exit: () => {}, ready: appReady.service })
 })
+if (ctx.fiber.state === 2 && ctx.get('loader') !== undefined) {
+  appReady.commit()
+}
 await ctx.fiber.dispose()
+if (hasInactiveEntries) {
+  process.exit(1)
+}
 console.log('CHECK-OK')
 // A one-shot surface (headless) may have scheduled a fire-and-forget run
 // that outlives the tree; the check is about boot, so exit deterministically

@@ -151,10 +151,8 @@
             touch "$out"
           '';
 
-          # Build-time fail-loud: boot each in-box profile with dsh's own
-          # boot() (which runs assertEntriesActivated) and dispose.  A
-          # profile that would fail at runtime — missing services, failed
-          # activation — fails `nix build` here instead.
+          # Boot each in-box profile and fail on inactive plugins, including
+          # those that dsh's startup audit only warns about.
           profile-boot-web = pkgs.runCommand "dsh-profile-boot-web-check" {
             nativeBuildInputs = [ pkgs.nodejs ];
           } ''
